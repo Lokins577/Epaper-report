@@ -11,6 +11,13 @@ import {
   handleAdminStudents,
 } from "./routes/admin";
 import { handleChangePassword, handleMe, handleStudentLogin, handleStudentLogout } from "./routes/auth";
+import {
+  handleAdminBatchDelete,
+  handleAdminBatchDetail,
+  handleAdminBatchRename,
+  handleAdminBatches,
+  handleAdminBatchUpdate,
+} from "./routes/batches";
 import { handleReportFile } from "./routes/report";
 
 type Params = Record<string, string>;
@@ -36,6 +43,27 @@ const ROUTES: Array<{ method: string; path: string; handler: Handler }> = [
   { method: "POST", path: "/api/admin/login", handler: (req, env) => handleAdminLogin(req, env) },
   { method: "POST", path: "/api/admin/logout", handler: (req) => handleAdminLogout(req) },
   { method: "GET", path: "/api/admin/students", handler: (req, env) => handleAdminStudents(req, env) },
+  { method: "GET", path: "/api/admin/batches", handler: (req, env) => handleAdminBatches(req, env) },
+  {
+    method: "GET",
+    path: "/api/admin/batches/:name",
+    handler: (req, env, _ctx, params) => handleAdminBatchDetail(req, env, params.name ?? ""),
+  },
+  {
+    method: "POST",
+    path: "/api/admin/batches/:name",
+    handler: (req, env, _ctx, params) => handleAdminBatchUpdate(req, env, params.name ?? ""),
+  },
+  {
+    method: "POST",
+    path: "/api/admin/batches/:name/rename",
+    handler: (req, env, _ctx, params) => handleAdminBatchRename(req, env, params.name ?? ""),
+  },
+  {
+    method: "POST",
+    path: "/api/admin/batches/:name/delete",
+    handler: (req, env, _ctx, params) => handleAdminBatchDelete(req, env, params.name ?? ""),
+  },
   { method: "POST", path: "/api/admin/import", handler: (req, env) => handleAdminImport(req, env) },
   { method: "POST", path: "/api/admin/reset-password", handler: (req, env) => handleAdminResetPassword(req, env) },
   { method: "GET", path: "/api/admin/export.csv", handler: (req, env) => handleAdminExport(req, env) },

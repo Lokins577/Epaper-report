@@ -9,6 +9,7 @@
     mode: "login",
     students: [],
     batches: [],
+    batchDetail: null,
     archives: [],
     archiveSeq: 0,
     importToken: 0,
@@ -188,106 +189,12 @@
     select.value = classes.indexOf(current) >= 0 ? current : "";
   }
 
-  function refreshBatchOptions() {
-    var select = $("batchFilter");
-    var current = select.value;
-
-    var batches = state.batches.slice();
-    state.students.forEach(function (item) {
-      (item.reports || []).forEach(function (report) {
-        if (report.batchName && batches.indexOf(report.batchName) === -1) batches.push(report.batchName);
-      });
-    });
-
-    select.textContent = "";
-    var all = document.createElement("option");
-    all.value = "";
-    all.textContent = "全部批次";
-    select.appendChild(all);
-    batches.forEach(function (value) {
-      var option = document.createElement("option");
-      option.value = value;
-      option.textContent = value;
-      select.appendChild(option);
-    });
-
-    select.value = batches.indexOf(current) >= 0 ? current : "";
-  }
-
-  function buildReportCell(reports, batchFilter) {
-    var cell = document.createElement("td");
-    var visible = (reports || []).filter(function (report) {
-      return !batchFilter || report.batchName === batchFilter;
-    });
-
-    if (visible.length === 0) {
-      var miss = document.createElement("span");
-      miss.className = "badge badge-miss";
-      miss.textContent = batchFilter ? batchFilter + " 缺" : "缺失";
-      cell.appendChild(miss);
-      return cell;
-    }
-
-    // 一个批次一行：批次名 + 该批次下的模块徽章，方便一眼核对每批是否齐全
-    var groups = [];
-    var index = Object.create(null);
-    visible.forEach(function (report) {
-      var key = report.batchName || "";
-      if (!index[key]) {
-        index[key] = { name: key, items: [] };
-        groups.push(index[key]);
-      }
-      index[key].items.push(report);
-    });
-
-    var wrap = document.createElement("div");
-    wrap.className = "report-cell";
-
-    groups.forEach(function (group) {
-      var line = document.createElement("div");
-      line.className = "report-line";
-
-      if (!batchFilter) {
-        var batch = document.createElement("span");
-        batch.className = "batch-name";
-        batch.textContent = group.name || "未分批";
-        line.appendChild(batch);
-      }
-
-      var badges = document.createElement("span");
-      badges.className = "badge-row";
-      group.items.forEach(function (report) {
-        var badge = document.createElement("span");
-        badge.className = "badge badge-ok";
-        badge.textContent = report.module;
-        badge.title =
-          (report.batchName ? report.batchName + " · " : "") + report.filename + " · " + formatTime(report.uploadedAt);
-        badges.appendChild(badge);
-      });
-
-      line.appendChild(badges);
-      wrap.appendChild(line);
-    });
-
-    cell.appendChild(wrap);
-    return cell;
-  }
-
   function renderStudents() {
     var keyword = $("studentSearch").value.trim().toLowerCase();
     var selectedClass = $("classFilter").value;
-    var selectedBatch = $("batchFilter").value;
-
-    function reportCountOf(item) {
-      if (!selectedBatch) return item.reportCount || 0;
-      return (item.reports || []).filter(function (report) {
-        return report.batchName === selectedBatch;
-      }).length;
-    }
 
     var rows = state.students.filter(function (item) {
       if (selectedClass && (item.className || "") !== selectedClass) return false;
-      if (selectedBatch && reportCountOf(item) === 0) return false;
       if (!keyword) return true;
       return (
         item.studentId.toLowerCase().indexOf(keyword) >= 0 ||
@@ -299,12 +206,12 @@
     var tbody = $("studentRows");
     var fragment = document.createDocumentFragment();
 
-    function appendGroupRow(label, students, reportCount) {
+    function appendGroupRow(label, count) {
       var tr = document.createElement("tr");
       tr.className = "group-row";
       var td = document.createElement("td");
-      td.colSpan = 8;
-      td.textContent = label + " · " + students + " 名学生 · " + reportCount + " 份报告";
+      td.colSpan = 6;
+      td.textContent = label + " · " + count + " 名学生";
       tr.appendChild(td);
       fragment.appendChild(tr);
     }
@@ -320,13 +227,8 @@
       index[key].items.push(item);
     });
 
-    var filteredReports = 0;
     groups.forEach(function (group) {
-      var reportCount = group.items.reduce(function (sum, item) {
-        return sum + reportCountOf(item);
-      }, 0);
-      filteredReports += reportCount;
-      appendGroupRow(classLabel(group.key), group.items.length, reportCount);
+      appendGroupRow(classLabel(group.key), group.items.length);
 
       group.items.forEach(function (item) {
         var tr = document.createElement("tr");
@@ -344,8 +246,6 @@
         nameCell.textContent = item.name;
         tr.appendChild(nameCell);
 
-        tr.appendChild(buildReportCell(item.reports, selectedBatch));
-
         var pwdCell = document.createElement("td");
         var pwdBadge = document.createElement("span");
         pwdBadge.className = "badge " + (item.mustChangePassword ? "badge-warn" : "badge-ok");
@@ -357,11 +257,6 @@
         loginCell.textContent = formatTime(item.lastLoginAt);
         tr.appendChild(loginCell);
 
-        var downloadCell = document.createElement("td");
-        downloadCell.className = "num";
-        downloadCell.textContent = String(item.downloadCount || 0);
-        tr.appendChild(downloadCell);
-
         var actionCell = document.createElement("td");
         var resetButton = document.createElement("button");
         resetButton.type = "button";
@@ -369,8 +264,17 @@
         resetButton.textContent = "重置密码";
         resetButton.setAttribute("data-reset", item.studentId);
         actionCell.appendChild(resetButton);
-        tr.appendChild(actionCell);
 
+        var openLink = document.createElement("a");
+        openLink.className = "btn-link";
+        openLink.style.marginLeft = "10px";
+        openLink.textContent = "学生视角";
+        openLink.href = "/app?id=" + encodeURIComponent(item.studentId);
+        openLink.target = "_blank";
+        openLink.rel = "noopener";
+        actionCell.appendChild(openLink);
+
+        tr.appendChild(actionCell);
         fragment.appendChild(tr);
       });
     });
@@ -378,16 +282,12 @@
     tbody.textContent = "";
     tbody.appendChild(fragment);
 
-    var allReports = state.students.reduce(function (sum, item) {
-      return sum + (item.reportCount || 0);
-    }, 0);
     $("tableHint").textContent =
-      keyword || selectedClass || selectedBatch
-        ? "筛选到 " + rows.length + " 名学生 / " + filteredReports + " 份报告"
-        : "共 " + groups.length + " 个班 · " + state.students.length + " 名学生 · " + allReports + " 份报告";
+      keyword || selectedClass
+        ? "筛选到 " + rows.length + " 名学生"
+        : "共 " + groups.length + " 个班 · " + state.students.length + " 名学生";
 
-    var scope = [selectedClass ? classLabel(selectedClass) : "", selectedBatch].filter(Boolean).join(" · ");
-    $("exportCsv").textContent = scope ? "导出 CSV · " + scope : "导出 CSV";
+    $("exportCsv").textContent = selectedClass ? "导出名册 · " + classLabel(selectedClass) : "导出名册";
   }
 
   function loadStudents() {
@@ -401,21 +301,18 @@
         return;
       }
       state.students = result.data.students || [];
-      state.batches = result.data.batches || [];
-      var stats = result.data.stats || { total: 0, reports: 0, loggedIn: 0, passwordChanged: 0 };
+      var stats = result.data.stats || { total: 0, loggedIn: 0, notLoggedIn: 0, passwordChanged: 0 };
       $("statTotal").textContent = stats.total;
-      $("statReady").textContent = stats.reports;
       $("statLogged").textContent = stats.loggedIn;
+      $("statIdle").textContent = stats.notLoggedIn;
       $("statChanged").textContent = stats.passwordChanged;
       refreshClassOptions();
-      refreshBatchOptions();
       renderStudents();
     });
   }
 
   $("studentSearch").addEventListener("input", renderStudents);
   $("classFilter").addEventListener("change", renderStudents);
-  $("batchFilter").addEventListener("change", renderStudents);
 
   $("studentRows").addEventListener("click", function (event) {
     var button = event.target.closest("[data-reset]");
@@ -451,22 +348,481 @@
   $("exportCsv").addEventListener("click", function () {
     var params = new URLSearchParams();
     var className = $("classFilter").value;
-    var batchName = $("batchFilter").value;
     if (className) params.set("class", className);
-    if (batchName) params.set("batch", batchName);
     var query = params.toString();
     window.location.href = "/api/admin/export.csv" + (query ? "?" + query : "");
   });
 
+  /* ---------------- 报告批次 ---------------- */
+
+  function percent(part, total) {
+    return total > 0 ? Math.round((part / total) * 100) : 0;
+  }
+
+  function badgeList(values, className) {
+    var wrap = document.createElement("span");
+    wrap.className = "badge-row";
+    if (!values.length) {
+      var empty = document.createElement("span");
+      empty.className = "small muted";
+      empty.textContent = "—";
+      wrap.appendChild(empty);
+      return wrap;
+    }
+    values.forEach(function (value) {
+      var badge = document.createElement("span");
+      badge.className = "badge " + (className || "");
+      badge.textContent = value;
+      wrap.appendChild(badge);
+    });
+    return wrap;
+  }
+
+  function switchTab(target) {
+    document.querySelectorAll(".tab").forEach(function (item) {
+      item.classList.toggle("active", item.getAttribute("data-tab") === target);
+    });
+    $("tabImport").classList.toggle("hidden", target !== "import");
+    $("tabBatches").classList.toggle("hidden", target !== "batches");
+    $("tabStudents").classList.toggle("hidden", target !== "students");
+    $("statsStudents").classList.toggle("hidden", target === "batches");
+    $("statsBatches").classList.toggle("hidden", target !== "batches");
+    if (target === "students") loadStudents();
+    if (target === "batches") loadBatches();
+  }
+
+  function loadBatches() {
+    return api("/api/admin/batches").then(function (result) {
+      if (result.response.status === 401 || result.response.status === 403) {
+        enterAuth("login");
+        return;
+      }
+      if (!result.response.ok || !result.data) {
+        $("batchHint").textContent = "加载失败，请刷新页面重试";
+        return;
+      }
+      state.batches = result.data.batches || [];
+      renderBatchList();
+    });
+  }
+
+  function renderBatchList() {
+    var keyword = $("batchSearch").value.trim().toLowerCase();
+    var rows = state.batches.filter(function (item) {
+      return !keyword || item.name.toLowerCase().indexOf(keyword) >= 0;
+    });
+
+    var tbody = $("batchRows");
+    var fragment = document.createDocumentFragment();
+
+    rows.forEach(function (item) {
+      var tr = document.createElement("tr");
+
+      var nameCell = document.createElement("td");
+      var link = document.createElement("button");
+      link.type = "button";
+      link.className = "btn-link";
+      link.textContent = item.name;
+      link.setAttribute("data-batch-open", item.name);
+      nameCell.appendChild(link);
+      if (!item.visible) {
+        var hiddenBadge = document.createElement("span");
+        hiddenBadge.className = "badge badge-warn";
+        hiddenBadge.style.marginLeft = "6px";
+        hiddenBadge.textContent = "已隐藏";
+        nameCell.appendChild(hiddenBadge);
+      }
+      tr.appendChild(nameCell);
+
+      var classCell = document.createElement("td");
+      classCell.appendChild(badgeList(item.classes.map(classLabel)));
+      tr.appendChild(classCell);
+
+      var moduleCell = document.createElement("td");
+      moduleCell.appendChild(badgeList(item.modules, "badge-ok"));
+      tr.appendChild(moduleCell);
+
+      var progressCell = document.createElement("td");
+      progressCell.textContent = item.reportCount + " / " + item.expected;
+      if (item.missingCount > 0) {
+        var miss = document.createElement("span");
+        miss.className = "badge badge-miss";
+        miss.style.marginLeft = "6px";
+        miss.textContent = "缺 " + item.missingCount;
+        progressCell.appendChild(miss);
+      }
+      tr.appendChild(progressCell);
+
+      var viewCell = document.createElement("td");
+      viewCell.textContent = item.viewedCount + " 份 · " + percent(item.viewedCount, item.reportCount) + "%";
+      tr.appendChild(viewCell);
+
+      var timeCell = document.createElement("td");
+      timeCell.textContent = formatTime(item.lastUploadAt);
+      tr.appendChild(timeCell);
+
+      var actionCell = document.createElement("td");
+      var openButton = document.createElement("button");
+      openButton.type = "button";
+      openButton.className = "btn btn-sm";
+      openButton.textContent = "查看详情";
+      openButton.setAttribute("data-batch-open", item.name);
+      actionCell.appendChild(openButton);
+      tr.appendChild(actionCell);
+
+      fragment.appendChild(tr);
+    });
+
+    tbody.textContent = "";
+    tbody.appendChild(fragment);
+
+    var totalReports = state.batches.reduce(function (sum, item) {
+      return sum + item.reportCount;
+    }, 0);
+    var viewed = state.batches.reduce(function (sum, item) {
+      return sum + item.viewedCount;
+    }, 0);
+    var classSet = Object.create(null);
+    state.batches.forEach(function (item) {
+      item.classes.forEach(function (name) {
+        classSet[classLabel(name)] = true;
+      });
+    });
+
+    $("statBatchCount").textContent = state.batches.length;
+    $("statBatchReports").textContent = totalReports;
+    $("statBatchClasses").textContent = Object.keys(classSet).length;
+    $("statBatchViews").textContent = percent(viewed, totalReports) + "%";
+
+    $("batchHint").textContent = rows.length
+      ? "共 " + rows.length + " 个批次"
+      : "还没有批次，先去「上传报告」导入一个压缩包";
+  }
+
+  function openBatch(name) {
+    $("batchListView").classList.add("hidden");
+    $("batchDetailView").classList.remove("hidden");
+    $("batchTitle").textContent = name;
+    $("batchMeta").textContent = "加载中…";
+
+    api("/api/admin/batches/" + encodeURIComponent(name)).then(function (result) {
+      if (!result.response.ok || !result.data) {
+        $("batchMeta").textContent = (result.data && result.data.error) || "加载失败，请返回重试";
+        return;
+      }
+      state.batchDetail = result.data;
+      renderBatchDetail();
+    });
+  }
+
+  function backToBatches() {
+    state.batchDetail = null;
+    $("batchDetailView").classList.add("hidden");
+    $("batchListView").classList.remove("hidden");
+    loadBatches();
+  }
+
+  function renderBatchDetail() {
+    var data = state.batchDetail;
+    if (!data) return;
+    var batch = data.batch;
+    var summary = data.summary;
+
+    $("batchTitle").textContent = batch.name;
+    $("batchMeta").textContent =
+      (data.classes.length ? data.classes.map(classLabel).join("、") : "未分班") +
+      " · " +
+      data.modules.join("、") +
+      " · 上传于 " +
+      formatTime(batch.updatedAt);
+
+    $("batchVisibleBadge").className = "badge " + (batch.visible ? "badge-ok" : "badge-warn");
+    $("batchVisibleBadge").textContent = batch.visible ? "学生可见" : "已隐藏";
+
+    $("batchStatExpected").textContent = summary.expected;
+    $("batchStatReported").textContent = summary.reportCount;
+    $("batchStatMissing").textContent = summary.missingCount;
+    $("batchStatViewed").textContent = summary.viewedCount + " / " + summary.reportCount;
+
+    $("batchNote").value = batch.note || "";
+    $("batchDue").value = batch.dueAt || "";
+    $("batchVisible").checked = batch.visible;
+    $("batchSettingStatus").textContent = "";
+
+    var classFilter = $("batchClassFilter");
+    var currentClass = classFilter.value;
+    classFilter.textContent = "";
+    var allOption = document.createElement("option");
+    allOption.value = "";
+    allOption.textContent = "全部班级";
+    classFilter.appendChild(allOption);
+    data.classes.forEach(function (value) {
+      var option = document.createElement("option");
+      option.value = value;
+      option.textContent = classLabel(value);
+      classFilter.appendChild(option);
+    });
+    classFilter.value = currentClass;
+
+    renderBatchMissing();
+    renderBatchStudents();
+  }
+
+  function renderBatchMissing() {
+    var data = state.batchDetail;
+    var box = $("batchMissing");
+    box.textContent = "";
+
+    var groups = [];
+    var index = Object.create(null);
+    data.students.forEach(function (item) {
+      if (!item.missing.length) return;
+      var key = item.className || "";
+      if (!index[key]) {
+        index[key] = { label: classLabel(key), items: [] };
+        groups.push(index[key]);
+      }
+      index[key].items.push(item);
+    });
+
+    if (!groups.length) {
+      var ok = document.createElement("p");
+      ok.className = "small muted";
+      ok.textContent = "所有学生都已交齐。";
+      box.appendChild(ok);
+      return;
+    }
+
+    groups.forEach(function (group) {
+      var line = document.createElement("div");
+      var head = document.createElement("strong");
+      head.className = "small";
+      head.textContent = group.label + " · " + group.items.length + " 人未交齐";
+      line.appendChild(head);
+
+      var badges = document.createElement("span");
+      badges.className = "badge-row";
+      badges.style.marginTop = "6px";
+      group.items.forEach(function (item) {
+        var badge = document.createElement("span");
+        badge.className = "badge badge-miss";
+        badge.textContent = item.name + " " + item.studentId + " 缺 " + item.missing.join("、");
+        badges.appendChild(badge);
+      });
+      line.appendChild(badges);
+      box.appendChild(line);
+    });
+  }
+
+  function renderBatchStudents() {
+    var data = state.batchDetail;
+    if (!data) return;
+
+    var keyword = $("batchStudentSearch").value.trim().toLowerCase();
+    var selectedClass = $("batchClassFilter").value;
+    var onlyUnfinished = $("batchOnlyUnfinished").checked;
+
+    var rows = data.students.filter(function (item) {
+      if (selectedClass && (item.className || "") !== selectedClass) return false;
+      if (onlyUnfinished) {
+        var allViewed =
+          item.reports.length > 0 &&
+          item.reports.every(function (report) {
+            return report.viewCount > 0;
+          });
+        if (item.missing.length === 0 && allViewed) return false;
+      }
+      if (!keyword) return true;
+      return (
+        item.studentId.toLowerCase().indexOf(keyword) >= 0 || item.name.toLowerCase().indexOf(keyword) >= 0
+      );
+    });
+
+    var tbody = $("batchStudentRows");
+    var fragment = document.createDocumentFragment();
+
+    rows.forEach(function (item) {
+      var tr = document.createElement("tr");
+
+      var classCell = document.createElement("td");
+      classCell.textContent = classLabel(item.className);
+      tr.appendChild(classCell);
+
+      var idCell = document.createElement("td");
+      idCell.className = "num";
+      idCell.textContent = item.studentId;
+      tr.appendChild(idCell);
+
+      var nameCell = document.createElement("td");
+      nameCell.textContent = item.name;
+      tr.appendChild(nameCell);
+
+      var moduleCell = document.createElement("td");
+      var badges = document.createElement("span");
+      badges.className = "badge-row";
+      data.modules.forEach(function (module) {
+        var report = null;
+        item.reports.forEach(function (candidate) {
+          if (candidate.module === module) report = candidate;
+        });
+        var badge = document.createElement("span");
+        badge.className = "badge " + (report ? "badge-ok" : "badge-miss");
+        badge.textContent = report ? module : module + " 缺";
+        if (report) badge.title = "查看 " + report.viewCount + " 次 · " + formatTime(report.lastViewedAt);
+        badges.appendChild(badge);
+      });
+      moduleCell.appendChild(badges);
+      tr.appendChild(moduleCell);
+
+      var viewCell = document.createElement("td");
+      var viewed = item.reports.filter(function (report) {
+        return report.viewCount > 0;
+      });
+      if (viewed.length) {
+        viewCell.textContent =
+          "已看 " + viewed.length + " 份 · " + formatTime(viewed[viewed.length - 1].lastViewedAt);
+      } else if (item.reports.length) {
+        var never = document.createElement("span");
+        never.className = "badge badge-warn";
+        never.textContent = "未查看";
+        viewCell.appendChild(never);
+      } else {
+        viewCell.textContent = "—";
+      }
+      tr.appendChild(viewCell);
+
+      var actionCell = document.createElement("td");
+      if (item.reports.length) {
+        var preview = document.createElement("a");
+        preview.className = "btn-link";
+        preview.textContent = "预览";
+        preview.href = "/viewer?k=" + encodeURIComponent(item.reports[0].key);
+        preview.target = "_blank";
+        preview.rel = "noopener";
+        actionCell.appendChild(preview);
+      } else {
+        actionCell.textContent = "—";
+      }
+      tr.appendChild(actionCell);
+
+      fragment.appendChild(tr);
+    });
+
+    tbody.textContent = "";
+    tbody.appendChild(fragment);
+    $("batchStudentHint").textContent = "显示 " + rows.length + " / " + data.students.length + " 人";
+  }
+
+  $("batchSearch").addEventListener("input", renderBatchList);
+  $("refreshBatches").addEventListener("click", function () {
+    loadBatches();
+  });
+  $("batchBack").addEventListener("click", backToBatches);
+  $("batchStudentSearch").addEventListener("input", renderBatchStudents);
+  $("batchClassFilter").addEventListener("change", renderBatchStudents);
+  $("batchOnlyUnfinished").addEventListener("change", renderBatchStudents);
+
+  $("batchRows").addEventListener("click", function (event) {
+    var trigger = event.target.closest("[data-batch-open]");
+    if (!trigger) return;
+    openBatch(trigger.getAttribute("data-batch-open"));
+  });
+
+  $("batchExport").addEventListener("click", function () {
+    var data = state.batchDetail;
+    if (!data) return;
+    window.location.href = "/api/admin/export.csv?batch=" + encodeURIComponent(data.batch.name);
+  });
+
+  $("batchSave").addEventListener("click", function () {
+    var data = state.batchDetail;
+    if (!data) return;
+    var button = $("batchSave");
+    button.disabled = true;
+    api("/api/admin/batches/" + encodeURIComponent(data.batch.name), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        note: $("batchNote").value,
+        dueAt: $("batchDue").value,
+        visible: $("batchVisible").checked,
+      }),
+    })
+      .then(function (result) {
+        if (!result.response.ok) {
+          $("batchSettingStatus").textContent = (result.data && result.data.error) || "保存失败";
+          return;
+        }
+        $("batchSettingStatus").textContent = "已保存";
+        openBatch(data.batch.name);
+      })
+      .catch(function () {
+        $("batchSettingStatus").textContent = "网络异常，请重试";
+      })
+      .finally(function () {
+        button.disabled = false;
+      });
+  });
+
+  $("batchRename").addEventListener("click", function () {
+    var data = state.batchDetail;
+    if (!data) return;
+    var next = window.prompt("新的批次名称", data.batch.name);
+    if (next === null) return;
+    next = next.trim();
+    if (!next || next === data.batch.name) return;
+
+    api("/api/admin/batches/" + encodeURIComponent(data.batch.name) + "/rename", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: next }),
+    })
+      .then(function (result) {
+        if (!result.response.ok) {
+          window.alert((result.data && result.data.error) || "重命名失败");
+          return;
+        }
+        openBatch(next);
+      })
+      .catch(function () {
+        window.alert("网络异常，请稍后重试");
+      });
+  });
+
+  $("batchDelete").addEventListener("click", function () {
+    var data = state.batchDetail;
+    if (!data) return;
+    var name = data.batch.name;
+    if (
+      !window.confirm(
+        "删除批次「" + name + "」会同时删除该批次的 " + data.summary.reportCount + " 份报告，且无法恢复。是否继续？",
+      )
+    ) {
+      return;
+    }
+    var typed = window.prompt("请输入批次名称确认删除：" + name);
+    if (typed === null) return;
+    if (typed.trim() !== name) {
+      window.alert("批次名称不一致，已取消");
+      return;
+    }
+
+    api("/api/admin/batches/" + encodeURIComponent(name) + "/delete", { method: "POST" })
+      .then(function (result) {
+        if (!result.response.ok) {
+          window.alert((result.data && result.data.error) || "删除失败");
+          return;
+        }
+        backToBatches();
+      })
+      .catch(function () {
+        window.alert("网络异常，请稍后重试");
+      });
+  });
+
   document.querySelectorAll(".tab").forEach(function (button) {
     button.addEventListener("click", function () {
-      var target = button.getAttribute("data-tab");
-      document.querySelectorAll(".tab").forEach(function (item) {
-        item.classList.toggle("active", item === button);
-      });
-      $("tabImport").classList.toggle("hidden", target !== "import");
-      $("tabStudents").classList.toggle("hidden", target !== "students");
-      if (target === "students") loadStudents();
+      switchTab(button.getAttribute("data-tab"));
     });
   });
 
@@ -1123,7 +1479,10 @@
       zipInput.value = "";
       zipInput.disabled = false;
       batchInput.disabled = false;
-      if (!state.abort) loadStudents();
+      if (!state.abort) {
+        loadStudents();
+        loadBatches();
+      }
     }
 
     (async function runAll() {

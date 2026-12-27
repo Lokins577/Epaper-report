@@ -48,7 +48,7 @@ async function saveAdminPassword(env: Env, record: PasswordRecord): Promise<void
   ]);
 }
 
-async function requireAdmin(request: Request, env: Env): Promise<{ pv: string } | Response> {
+export async function requireAdmin(request: Request, env: Env): Promise<{ pv: string } | Response> {
   const session = await readSession(request, env);
   if (!session) return fail(401, "请先登录教师账号");
   if (session.role !== "admin") return fail(403, "需要教师账号");
@@ -157,6 +157,8 @@ export async function handleAdminImport(request: Request, env: Env): Promise<Res
     return fail(400, "批次名称编码错误");
   }
   if (!batchName || batchName.length > 80) return fail(400, "请填写 1–80 字的作文批次名称");
+  // 批次名会出现在 /api/admin/batches/:name 路径里，斜杠会破坏路由。
+  if (/[\\/]/.test(batchName)) return fail(400, "批次名称不能包含斜杠");
 
   const rawName = request.headers.get("x-file-name");
   if (!rawName) return fail(400, "缺少文件名");
@@ -201,6 +203,13 @@ export async function handleAdminImport(request: Request, env: Env): Promise<Res
   if (!parsed.ok) return json({ ok: false, fileName, reason: parsed.reason }, 422);
 
   const finalClass = className ?? parsed.classHint;
+
+  // 新批次自动登记；已存在时不覆盖教师在批次页设置的说明、截止时间与可见性。
+  await env.DB.prepare(
+    "INSERT INTO batches (name, created_at, updated_at) VALUES (?1, ?2, ?2) ON CONFLICT(name) DO NOTHING",
+  )
+    .bind(batchName, new Date().toISOString())
+    .run();
 
   const key = randomToken(24);
   await env.REPORTS.put(`reports/${key}.pdf`, buffer, {
@@ -248,82 +257,44 @@ type AdminStudentRow = {
   class_name: string | null;
   must_change_password: number;
   last_login_at: string | null;
-  download_count: number;
-  report_count: number;
-  last_upload_at: string | null;
-};
-
-type AdminReportRow = {
-  student_id: string;
-  batch_name: string;
-  module: string;
-  filename: string;
-  size: number;
-  uploaded_at: string;
 };
 
 export async function handleAdminStudents(request: Request, env: Env): Promise<Response> {
   const auth = await requireAdmin(request, env);
   if (auth instanceof Response) return auth;
 
-  const [studentRows, reportRows] = await Promise.all([
-    env.DB.prepare(
-      `SELECT s.student_id, s.name, s.class_name, s.must_change_password, s.last_login_at, s.download_count,
-              COUNT(r.r2_key) AS report_count, MAX(r.uploaded_at) AS last_upload_at
-       FROM students s LEFT JOIN reports r ON r.student_id = s.student_id
-       GROUP BY s.student_id
-       ORDER BY s.class_name IS NULL, s.class_name, s.student_id`,
-    ).all<AdminStudentRow>(),
-    env.DB.prepare(
-      "SELECT student_id, batch_name, module, filename, size, uploaded_at FROM reports ORDER BY batch_name, module",
-    ).all<AdminReportRow>(),
-  ]);
-
-  const reportsByStudent = new Map<string, AdminReportRow[]>();
-  for (const report of reportRows.results) {
-    const list = reportsByStudent.get(report.student_id);
-    if (list) list.push(report);
-    else reportsByStudent.set(report.student_id, [report]);
-  }
-
-  const students = studentRows.results.map((row) => ({
-    studentId: row.student_id,
-    name: row.name,
-    className: row.class_name,
-    reports: (reportsByStudent.get(row.student_id) ?? []).map((report) => ({
-      batchName: report.batch_name,
-      module: report.module,
-      filename: report.filename,
-      size: report.size,
-      uploadedAt: report.uploaded_at,
-    })),
-    reportReady: row.report_count > 0,
-    reportCount: row.report_count,
-    lastUploadAt: row.last_upload_at,
-    mustChangePassword: row.must_change_password === 1,
-    lastLoginAt: row.last_login_at,
-    downloadCount: row.download_count,
-  }));
+  const studentRows = await env.DB.prepare(
+    `SELECT s.student_id, s.name, s.class_name, s.must_change_password, s.last_login_at
+     FROM students s
+     ORDER BY s.class_name IS NULL, s.class_name, s.student_id`,
+  ).all<AdminStudentRow>();
 
   const classes = new Set<string>();
-  const stats = students.reduce(
-    (acc, item) => {
+  const stats = studentRows.results.reduce(
+    (acc, row) => {
       acc.total += 1;
-      acc.reports += item.reportCount;
-      if (item.className) classes.add(item.className);
-      if (item.reportReady) acc.ready += 1;
-      if (!item.mustChangePassword) acc.passwordChanged += 1;
-      if (item.lastLoginAt) acc.loggedIn += 1;
+      if (row.class_name) classes.add(row.class_name);
+      if (row.must_change_password !== 1) acc.passwordChanged += 1;
+      if (row.last_login_at) acc.loggedIn += 1;
       return acc;
     },
-    { total: 0, reports: 0, ready: 0, passwordChanged: 0, loggedIn: 0 },
+    { total: 0, passwordChanged: 0, loggedIn: 0 },
   );
 
   return json({
     ok: true,
-    students,
-    batches: Array.from(new Set(reportRows.results.map((row) => row.batch_name))),
-    stats: { ...stats, classes: classes.size },
+    students: studentRows.results.map((row) => ({
+      studentId: row.student_id,
+      name: row.name,
+      className: row.class_name,
+      mustChangePassword: row.must_change_password === 1,
+      lastLoginAt: row.last_login_at,
+    })),
+    stats: {
+      ...stats,
+      notLoggedIn: stats.total - stats.loggedIn,
+      classes: classes.size,
+    },
   });
 }
 
@@ -356,6 +327,30 @@ function csvCell(value: string | number | null | undefined): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+function csvResponse(lines: string[], fileName: string): Response {
+  const csv = `\uFEFF${lines.join("\r\n")}\r\n`;
+  return new Response(csv, {
+    headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="export.csv"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function csvStamp(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function csvFileSuffix(value: string): string {
+  return value.replace(/[\\/:*?"<>|]/g, "_");
+}
+
+function csvTime(value: string | null): string {
+  return value ? value.replace("T", " ").slice(0, 19) : "";
+}
+
+/** 带 batch 参数导出该批次的报告明细；不带则导出学生名册（账号基础数据）。 */
 export async function handleAdminExport(request: Request, env: Env): Promise<Response> {
   const auth = await requireAdmin(request, env);
   if (auth instanceof Response) return auth;
@@ -364,68 +359,77 @@ export async function handleAdminExport(request: Request, env: Env): Promise<Res
   const origin = url.origin;
   const className = (url.searchParams.get("class") ?? "").trim();
   const batchName = (url.searchParams.get("batch") ?? "").trim();
+
+  if (batchName) {
+    const rows = await env.DB.prepare(
+      `SELECT s.class_name, s.student_id, s.name, r.module, r.filename, r.uploaded_at,
+              r.view_count, r.last_viewed_at
+       FROM reports r JOIN students s ON s.student_id = r.student_id
+       WHERE r.batch_name = ?1 AND (?2 = '' OR s.class_name = ?2)
+       ORDER BY s.class_name IS NULL, s.class_name, s.student_id, r.module`,
+    )
+      .bind(batchName, className)
+      .all<{
+        class_name: string | null;
+        student_id: string;
+        name: string;
+        module: string;
+        filename: string;
+        uploaded_at: string;
+        view_count: number;
+        last_viewed_at: string | null;
+      }>();
+
+    const lines = [["班级", "学号", "姓名", "模块", "文件名", "上传时间", "查看次数", "最近查看", "查阅入口"].join(",")];
+    for (const row of rows.results) {
+      lines.push(
+        [
+          csvCell(row.class_name ?? "未分班"),
+          csvCell(row.student_id),
+          csvCell(row.name),
+          csvCell(row.module),
+          csvCell(row.filename),
+          csvCell(csvTime(row.uploaded_at)),
+          csvCell(row.view_count),
+          csvCell(csvTime(row.last_viewed_at)),
+          csvCell(`${origin}/app?id=${encodeURIComponent(row.student_id)}`),
+        ].join(","),
+      );
+    }
+
+    const suffix = className ? `-${csvFileSuffix(className)}` : "";
+    return csvResponse(lines, `报告明细-${csvFileSuffix(batchName)}${suffix}-${csvStamp()}.csv`);
+  }
+
   const rows = await env.DB.prepare(
-    `SELECT s.student_id, s.name, s.class_name, s.must_change_password, s.last_login_at, s.download_count,
-            COUNT(r.r2_key) AS report_count,
-            COALESCE(GROUP_CONCAT(DISTINCT r.batch_name), '') AS batches,
-            COALESCE(GROUP_CONCAT(r.module, '、'), '') AS modules
-     FROM students s LEFT JOIN reports r ON r.student_id = s.student_id
-     WHERE (?1 = '' OR s.class_name = ?1) AND (?2 = '' OR r.batch_name = ?2)
-     GROUP BY s.student_id
-     ORDER BY s.class_name IS NULL, s.class_name, s.student_id`,
+    `SELECT class_name, student_id, name, must_change_password, last_login_at
+     FROM students
+     WHERE (?1 = '' OR class_name = ?1)
+     ORDER BY class_name IS NULL, class_name, student_id`,
   )
-    .bind(className, batchName)
+    .bind(className)
     .all<{
+      class_name: string | null;
       student_id: string;
       name: string;
-      class_name: string | null;
       must_change_password: number;
       last_login_at: string | null;
-      download_count: number;
-      report_count: number;
-      batches: string;
-      modules: string;
     }>();
 
-  const header = [
-    "班级",
-    "学号",
-    "姓名",
-    "报告数",
-    "报告批次",
-    "报告模块",
-    "初始密码是否已修改",
-    "最近登录时间",
-    "下载次数",
-    "查阅入口",
-  ];
-  const lines = [header.join(",")];
+  const lines = [["班级", "学号", "姓名", "初始密码是否已修改", "最近登录时间", "查阅入口"].join(",")];
   for (const row of rows.results) {
     lines.push(
       [
         csvCell(row.class_name ?? "未分班"),
         csvCell(row.student_id),
         csvCell(row.name),
-        csvCell(row.report_count),
-        csvCell(row.batches),
-        csvCell(row.modules),
         csvCell(row.must_change_password === 1 ? "否" : "是"),
-        csvCell(row.last_login_at ? row.last_login_at.replace("T", " ").slice(0, 19) : ""),
-        csvCell(row.download_count),
+        csvCell(csvTime(row.last_login_at)),
         csvCell(`${origin}/app?id=${encodeURIComponent(row.student_id)}`),
       ].join(","),
     );
   }
 
-  const csv = `\uFEFF${lines.join("\r\n")}\r\n`;
-  const sanitize = (value: string) => value.replace(/[\\/:*?"<>|]/g, "_");
-  const suffix = (className ? `-${sanitize(className)}` : "") + (batchName ? `-${sanitize(batchName)}` : "");
-  const fileName = `报告分发名单${suffix}-${new Date().toISOString().slice(0, 10)}.csv`;
-  return new Response(csv, {
-    headers: {
-      "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="students.csv"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-      "cache-control": "no-store",
-    },
-  });
+  const suffix = className ? `-${csvFileSuffix(className)}` : "";
+  return csvResponse(lines, `学生名册${suffix}-${csvStamp()}.csv`);
 }

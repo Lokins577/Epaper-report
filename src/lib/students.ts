@@ -25,6 +25,8 @@ export type ReportRow = {
   filename: string;
   size: number;
   uploaded_at: string;
+  batch_note?: string | null;
+  batch_due_at?: string | null;
 };
 
 export function passwordRecordOf(row: StudentRow): PasswordRecord {
@@ -37,7 +39,12 @@ export async function getStudent(env: Env, studentId: string): Promise<StudentRo
 
 export async function listReports(env: Env, studentId: string): Promise<ReportRow[]> {
   const rows = await env.DB.prepare(
-    "SELECT student_id, batch_name, module, r2_key, filename, size, uploaded_at FROM reports WHERE student_id = ? ORDER BY batch_name, module",
+    `SELECT r.student_id, r.batch_name, r.module, r.r2_key, r.filename, r.size, r.uploaded_at,
+            b.note AS batch_note, b.due_at AS batch_due_at
+     FROM reports r
+     LEFT JOIN batches b ON b.name = r.batch_name
+     WHERE r.student_id = ? AND COALESCE(b.visible, 1) = 1
+     ORDER BY b.created_at DESC, r.batch_name, r.module`,
   )
     .bind(studentId)
     .all<ReportRow>();
@@ -127,6 +134,8 @@ export async function saveStudentReport(
 export type PublicReport = {
   key: string;
   batchName: string;
+  batchNote: string;
+  batchDueAt: string | null;
   module: string;
   filename: string;
   size: number;
@@ -153,6 +162,8 @@ export function toPublicStudent(row: StudentRow, reports: ReportRow[]): PublicSt
     reports: reports.map((report) => ({
       key: report.r2_key,
       batchName: report.batch_name,
+      batchNote: report.batch_note ?? "",
+      batchDueAt: report.batch_due_at ?? null,
       module: report.module,
       filename: report.filename,
       size: report.size,

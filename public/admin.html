@@ -57,16 +57,23 @@
 
         <section id="viewConsole" class="hidden">
           <div class="card">
-            <div class="stats">
+            <div class="stats" id="statsStudents">
               <div class="stat"><span>学生总数</span><strong id="statTotal">-</strong></div>
-              <div class="stat"><span>报告总数</span><strong id="statReady">-</strong></div>
-              <div class="stat"><span>已登录查阅</span><strong id="statLogged">-</strong></div>
+              <div class="stat"><span>已登录</span><strong id="statLogged">-</strong></div>
+              <div class="stat"><span>未登录</span><strong id="statIdle">-</strong></div>
               <div class="stat"><span>已改初始密码</span><strong id="statChanged">-</strong></div>
+            </div>
+            <div class="stats hidden" id="statsBatches">
+              <div class="stat"><span>报告批次</span><strong id="statBatchCount">-</strong></div>
+              <div class="stat"><span>报告总数</span><strong id="statBatchReports">-</strong></div>
+              <div class="stat"><span>覆盖班级</span><strong id="statBatchClasses">-</strong></div>
+              <div class="stat"><span>报告查看率</span><strong id="statBatchViews">-</strong></div>
             </div>
           </div>
 
           <div class="tabs">
             <button class="tab active" data-tab="import" type="button">上传报告</button>
+            <button class="tab" data-tab="batches" type="button">报告批次</button>
             <button class="tab" data-tab="students" type="button">学生台账</button>
           </div>
 
@@ -113,6 +120,120 @@
             </div>
           </section>
 
+          <section id="tabBatches" class="hidden">
+            <div id="batchListView">
+              <div class="card">
+                <div class="toolbar">
+                  <input id="batchSearch" class="input" placeholder="搜索批次名称" />
+                  <button id="refreshBatches" class="btn btn-sm" type="button">刷新</button>
+                  <div class="spacer"></div>
+                  <span class="hint">点批次名称查看缺交名单与查看情况</span>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>批次</th>
+                        <th>班级</th>
+                        <th>模块</th>
+                        <th>报告进度</th>
+                        <th>查看率</th>
+                        <th>最近上传</th>
+                        <th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody id="batchRows"></tbody>
+                  </table>
+                </div>
+                <p class="hint" id="batchHint" style="margin-top: 10px"></p>
+              </div>
+            </div>
+
+            <div id="batchDetailView" class="hidden">
+              <div class="card">
+                <div class="toolbar">
+                  <button id="batchBack" class="btn btn-sm" type="button">← 返回批次列表</button>
+                  <div class="spacer"></div>
+                  <button id="batchExport" class="btn btn-sm" type="button">导出该批次明细</button>
+                </div>
+                <div class="card-head">
+                  <div>
+                    <h2 id="batchTitle">批次</h2>
+                    <p id="batchMeta" class="small muted"></p>
+                  </div>
+                  <span id="batchVisibleBadge" class="badge badge-ok">学生可见</span>
+                </div>
+                <div class="stats">
+                  <div class="stat"><span>应交</span><strong id="batchStatExpected">-</strong></div>
+                  <div class="stat"><span>已交</span><strong id="batchStatReported">-</strong></div>
+                  <div class="stat"><span>缺交</span><strong id="batchStatMissing">-</strong></div>
+                  <div class="stat"><span>已查看</span><strong id="batchStatViewed">-</strong></div>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3>批次设置</h3>
+                <div class="stack">
+                  <div class="field">
+                    <label for="batchNote">说明（学生可见）</label>
+                    <input class="input" id="batchNote" maxlength="200" placeholder="如：第三次月考应用文，注意书信格式" />
+                  </div>
+                  <div class="row">
+                    <div class="field">
+                      <label for="batchDue">截止日期</label>
+                      <input class="input" id="batchDue" type="date" />
+                    </div>
+                    <label class="row" style="gap: 6px; align-items: center">
+                      <input type="checkbox" id="batchVisible" />
+                      <span class="small">对学生可见</span>
+                    </label>
+                  </div>
+                  <div class="row">
+                    <button id="batchSave" class="btn btn-primary btn-sm" type="button">保存设置</button>
+                    <button id="batchRename" class="btn btn-sm" type="button">重命名</button>
+                    <button id="batchDelete" class="btn btn-sm" type="button">删除整批</button>
+                    <span id="batchSettingStatus" class="hint"></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3>缺交名单</h3>
+                <div id="batchMissing" class="stack"></div>
+              </div>
+
+              <div class="card">
+                <div class="toolbar">
+                  <input id="batchStudentSearch" class="input" placeholder="搜索学号或姓名" />
+                  <select id="batchClassFilter" class="input">
+                    <option value="">全部班级</option>
+                  </select>
+                  <label class="row" style="gap: 6px; align-items: center">
+                    <input type="checkbox" id="batchOnlyUnfinished" />
+                    <span class="small">只看缺交或未查看</span>
+                  </label>
+                  <div class="spacer"></div>
+                  <span class="hint" id="batchStudentHint"></span>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>班级</th>
+                        <th>学号</th>
+                        <th>姓名</th>
+                        <th>模块</th>
+                        <th>查看</th>
+                        <th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody id="batchStudentRows"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <section id="tabStudents" class="hidden">
             <div class="card">
               <div class="toolbar">
@@ -120,12 +241,9 @@
                 <select id="classFilter" class="input">
                   <option value="">全部班级</option>
                 </select>
-                <select id="batchFilter" class="input">
-                  <option value="">全部批次</option>
-                </select>
                 <button id="refreshStudents" class="btn btn-sm" type="button">刷新</button>
                 <div class="spacer"></div>
-                <button id="exportCsv" class="btn btn-sm btn-primary" type="button">导出 CSV</button>
+                <button id="exportCsv" class="btn btn-sm btn-primary" type="button">导出名册</button>
               </div>
 
               <div class="table-wrap">
@@ -135,10 +253,8 @@
                       <th>班级</th>
                       <th>学号</th>
                       <th>姓名</th>
-                      <th>报告</th>
-                      <th>初始密码</th>
+                      <th>密码状态</th>
                       <th>最近登录</th>
-                      <th>下载次数</th>
                       <th>操作</th>
                     </tr>
                   </thead>

@@ -24,12 +24,18 @@ export async function handleReportFile(
   if (!session) return fail(401, "登录已过期，请重新登录");
 
   const report = await env.DB.prepare(
-    "SELECT student_id, batch_name, module, r2_key, filename, size, uploaded_at FROM reports WHERE r2_key = ?",
+    `SELECT r.student_id, r.batch_name, r.module, r.r2_key, r.filename, r.size, r.uploaded_at,
+            COALESCE(b.visible, 1) AS batch_visible
+     FROM reports r
+     LEFT JOIN batches b ON b.name = r.batch_name
+     WHERE r.r2_key = ?`,
   )
     .bind(key)
-    .first<ReportRow>();
+    .first<ReportRow & { batch_visible: number }>();
   if (!report) return fail(404, "报告不存在");
   if (session.role === "student" && report.student_id !== session.studentId) return fail(404, "报告不存在");
+  // 教师把批次设为不可见后，学生即使知道 key 也不能再打开。
+  if (session.role === "student" && report.batch_visible !== 1) return fail(404, "报告不存在");
 
   const student = await env.DB.prepare("SELECT * FROM students WHERE student_id = ?")
     .bind(report.student_id)
@@ -78,6 +84,18 @@ export async function handleReportFile(
     headers.set("content-range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
   } else {
     headers.set("content-length", String(object.size));
+  }
+
+  // 记录「这份报告被学生打开过」：只在首个分片或完整请求时计一次，避免 pdf.js 分片把次数刷高。
+  const rangeHeader = request.headers.get("range");
+  const firstChunk = !rangeHeader || /^bytes=0-/i.test(rangeHeader);
+  if (session.role === "student" && firstChunk && request.method !== "HEAD") {
+    ctx.waitUntil(
+      env.DB.prepare("UPDATE reports SET view_count = view_count + 1, last_viewed_at = ? WHERE r2_key = ?")
+        .bind(new Date().toISOString(), key)
+        .run()
+        .catch(() => undefined),
+    );
   }
 
   if (download && session.role === "student") {

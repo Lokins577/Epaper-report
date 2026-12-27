@@ -112,6 +112,14 @@
 
       item.appendChild(head);
       item.appendChild(meta);
+      if (report.batchNote || report.batchDueAt) {
+        var extra = document.createElement("p");
+        extra.className = "small muted report-meta";
+        extra.textContent = [report.batchNote, report.batchDueAt ? "截止 " + report.batchDueAt : ""]
+          .filter(Boolean)
+          .join(" · ");
+        item.appendChild(extra);
+      }
       item.appendChild(actions);
       fragment.appendChild(item);
     });
