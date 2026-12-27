@@ -95,6 +95,19 @@ npm run deploy
 
 部署后会得到一个 `https://epaper-report.<你的子域>.workers.dev` 地址。
 
+#### 自动部署（GitHub Actions）
+
+仓库已包含 `.github/workflows/deploy.yml`：推送到 `main`（或在 Actions 里手动 Run workflow）会自动执行 `npm ci` → `npm run check` → D1 迁移 → `wrangler deploy`。
+
+在 GitHub 仓库 **Settings → Secrets and variables → Actions** 添加两个 Repository secrets：
+
+| Secret | 取值 |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare Dashboard → My Profile → API Tokens → Create Token，模板选「Edit Cloudflare Workers」，并补上 D1（Edit）、R2（Edit）权限 |
+| `CLOUDFLARE_ACCOUNT_ID` | 当前项目：`9ccb1d5a216375dadc585bff3db6ec62` |
+
+`SESSION_SECRET` 与 `ADMIN_SETUP_TOKEN` 用 `npx wrangler secret put <名称>` 设置一次即可（保存在 Worker 上，不随每次部署变化）。
+
 ### 6. 绑定域名（强烈建议）
 
 - Dashboard → Workers & Pages → `epaper-report` → Settings → Domains & Routes → Add → Custom domain，填如 `report.example.com`。
