@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>教师后台 · 英语作文批改报告</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <a class="brand" href="/">
+            <span class="brand-mark">英</span>
+            <span>英语作文批改报告</span>
+          </a>
+          <span class="badge">教师后台</span>
+          <div class="spacer"></div>
+          <a class="btn btn-sm" href="/app">学生入口</a>
+          <button id="adminLogout" class="btn btn-sm hidden" type="button">退出</button>
+        </div>
+      </header>
+
+      <main class="shell shell-wide">
+        <section id="viewAdminLoading" class="card">
+          <p class="muted">正在加载…</p>
+        </section>
+
+        <section id="viewAuth" class="card auth-card hidden">
+          <div class="card-head">
+            <div>
+              <h1 id="authTitle">教师登录</h1>
+              <p id="authDesc">请输入管理员密码</p>
+            </div>
+          </div>
+
+          <form id="authForm" class="stack" novalidate>
+            <div class="field hidden" id="tokenField">
+              <label for="setupToken">设置口令（ADMIN_SETUP_TOKEN）</label>
+              <input class="input" id="setupToken" type="password" autocomplete="off" placeholder="wrangler secret 中配置的口令" />
+            </div>
+            <div class="field">
+              <label for="adminPassword">管理员密码</label>
+              <input class="input" id="adminPassword" type="password" autocomplete="current-password" required />
+            </div>
+            <div class="field hidden" id="confirmField">
+              <label for="adminPassword2">确认密码</label>
+              <input class="input" id="adminPassword2" type="password" autocomplete="new-password" />
+            </div>
+            <div id="authError" class="alert alert-error hidden" role="alert"></div>
+            <button class="btn btn-primary btn-block" id="authBtn" type="submit">登录</button>
+            <p class="hint" id="authHint"></p>
+            <button class="btn-link hidden" id="switchToSetup" type="button">忘记密码？用设置口令重置</button>
+          </form>
+        </section>
+
+        <section id="viewConsole" class="hidden">
+          <div class="card">
+            <div class="stats">
+              <div class="stat"><span>学生总数</span><strong id="statTotal">-</strong></div>
+              <div class="stat"><span>报告总数</span><strong id="statReady">-</strong></div>
+              <div class="stat"><span>已登录查阅</span><strong id="statLogged">-</strong></div>
+              <div class="stat"><span>已改初始密码</span><strong id="statChanged">-</strong></div>
+            </div>
+          </div>
+
+          <div class="tabs">
+            <button class="tab active" data-tab="import" type="button">上传报告</button>
+            <button class="tab" data-tab="students" type="button">学生台账</button>
+          </div>
+
+          <section id="tabImport">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>上传报告</h2>
+                  <p>填写批次名称并选择压缩包（可多选），每个包对应一个班级；只上传包内的 PDF。</p>
+                </div>
+              </div>
+
+              <div class="stack">
+                <div class="field">
+                  <label for="batchName">作文批次名称</label>
+                  <input class="input" id="batchName" maxlength="80" placeholder="如：12.26作文练习" />
+                </div>
+                <div class="field">
+                  <label for="zipInput">压缩包（可多选）</label>
+                  <input
+                    type="file"
+                    id="zipInput"
+                    class="input"
+                    multiple
+                    accept=".zip,.rar,.7z,application/zip,application/x-rar-compressed,application/x-7z-compressed"
+                    style="padding: 9px"
+                  />
+                </div>
+                <div id="archiveList" class="log hidden"></div>
+                <div id="zipSummary" class="alert alert-info hidden"></div>
+                <div class="row">
+                  <button id="startImport" class="btn btn-primary" type="button" disabled>开始导入</button>
+                  <span class="hint">同批次同模块会替换旧报告；不同批次分别保留，不会重置学生密码。</span>
+                </div>
+
+                <div id="progressWrap" class="hidden">
+                  <div class="progress"><i id="progressBar"></i></div>
+                  <p id="progressText" class="small muted" style="margin-top: 6px"></p>
+                </div>
+
+                <div id="importResult" class="hidden"></div>
+                <div id="failList" class="log hidden"></div>
+              </div>
+            </div>
+          </section>
+
+          <section id="tabStudents" class="hidden">
+            <div class="card">
+              <div class="toolbar">
+                <input id="studentSearch" class="input" placeholder="搜索学号或姓名" />
+                <select id="classFilter" class="input">
+                  <option value="">全部班级</option>
+                </select>
+                <select id="batchFilter" class="input">
+                  <option value="">全部批次</option>
+                </select>
+                <button id="refreshStudents" class="btn btn-sm" type="button">刷新</button>
+                <div class="spacer"></div>
+                <button id="exportCsv" class="btn btn-sm btn-primary" type="button">导出 CSV</button>
+              </div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>班级</th>
+                      <th>学号</th>
+                      <th>姓名</th>
+                      <th>报告</th>
+                      <th>初始密码</th>
+                      <th>最近登录</th>
+                      <th>下载次数</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="studentRows"></tbody>
+                </table>
+              </div>
+              <p class="hint" id="tableHint" style="margin-top: 10px"></p>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <script src="/vendor/jszip.min.js"></script>
+    <script src="/assets/admin.js"></script>
+  </body>
+</html>

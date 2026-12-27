@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>报告预览</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body class="viewer">
+    <div class="viewer-bar">
+      <a class="btn btn-sm" href="/app">‹ 返回</a>
+      <div class="spacer"></div>
+      <div class="viewer-tools">
+        <button class="btn btn-sm" id="prevPage" type="button" disabled>上一页</button>
+        <span class="page-info" id="pageInfo">- / -</span>
+        <button class="btn btn-sm" id="nextPage" type="button" disabled>下一页</button>
+        <button class="btn btn-sm" id="zoomOut" type="button" aria-label="缩小" title="缩小">－</button>
+        <button class="btn btn-sm" id="zoomIn" type="button" aria-label="放大" title="放大">＋</button>
+      </div>
+      <a class="btn btn-sm btn-primary" id="downloadBtn" href="#">下载 PDF</a>
+    </div>
+
+    <div class="viewer-status" id="status">
+      <p class="muted">正在加载报告…</p>
+    </div>
+
+    <div class="viewer-stage" id="stage">
+      <canvas id="pdfCanvas" class="hidden"></canvas>
+    </div>
+
+    <script src="/vendor/pdf.min.js"></script>
+    <script src="/assets/viewer.js"></script>
+  </body>
+</html>

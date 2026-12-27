@@ -1,0 +1,33 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "epaper-report"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+
+# 静态页面（HTML / CSS / JS / 内置 pdf.js、JSZip）由 Workers 静态资源托管，
+# /api/* 请求交给 Worker 处理。
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "none"
+
+# D1：学生台账、密码哈希、限流计数、管理员配置
+# 首次部署时用 `wrangler d1 create epaper-report` 创建，并把返回的 database_id 填到这里。
+[[d1_databases]]
+binding = "DB"
+database_name = "epaper-report"
+database_id = "7f623b70-b9f0-482e-98cf-fd38d560817a"
+migrations_dir = "migrations"
+
+# R2：私有存储全部 PDF 报告（不开放公共访问）
+# 首次部署时用 `wrangler r2 bucket create epaper-reports` 创建。
+[[r2_buckets]]
+binding = "REPORTS"
+bucket_name = "epaper-reports"
+
+[observability]
+enabled = true
+
+[vars]
+# 会话有效期（秒）：学生 7 天，教师 8 小时
+STUDENT_SESSION_TTL = "604800"
+ADMIN_SESSION_TTL = "28800"

@@ -1,0 +1,12 @@
+node_modules/
+.wrangler/
+dist/
+.trae/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.log
+.DS_Store
+
+# 由 npm install 的 postinstall（scripts/vendor.mjs）从 node_modules 生成
+public/vendor/

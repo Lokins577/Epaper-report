@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>我的报告 · 英语作文批改报告</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <a class="brand" href="/">
+            <span class="brand-mark">英</span>
+            <span>英语作文批改报告</span>
+          </a>
+          <div class="spacer"></div>
+          <button id="logoutBtn" class="btn btn-sm hidden" type="button">退出</button>
+        </div>
+      </header>
+
+      <main class="shell" id="main">
+        <section id="viewLoading" class="card">
+          <p class="muted">正在加载…</p>
+        </section>
+
+        <section id="viewLogin" class="card hidden">
+          <div class="card-head">
+            <div>
+              <h1>登录查看报告</h1>
+            </div>
+          </div>
+
+          <form id="loginForm" class="stack" novalidate>
+            <div class="field">
+              <label for="studentId">学号</label>
+              <input
+                class="input"
+                id="studentId"
+                name="studentId"
+                inputmode="numeric"
+                autocomplete="username"
+                placeholder="请输入学号"
+                required
+              />
+            </div>
+            <div class="field">
+              <label for="password">密码</label>
+              <input
+                class="input"
+                id="password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                placeholder="初始密码为学号"
+                required
+              />
+            </div>
+            <div id="loginError" class="alert alert-error hidden" role="alert"></div>
+            <button class="btn btn-primary btn-block" type="submit" id="loginBtn">登录</button>
+            <p class="hint">连续输错会暂时锁定，请确认后再试。</p>
+          </form>
+        </section>
+
+        <section id="viewReport" class="hidden">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h1 id="greeting">你好</h1>
+                <p id="subline"></p>
+              </div>
+              <div class="spacer"></div>
+              <span id="pwdBadge" class="badge hidden">初始密码</span>
+            </div>
+
+            <div id="pwdAlert" class="alert alert-warn hidden" style="margin-bottom: 14px">
+              你仍在使用初始密码（学号），建议立即修改。
+              <button type="button" class="btn-link" id="gotoPwd" style="margin-left: 6px">去修改</button>
+            </div>
+
+            <div id="reportReady" class="hidden">
+              <div id="reportList"></div>
+            </div>
+
+            <div id="reportEmpty" class="alert alert-info hidden">
+              老师还没有上传你的报告，请稍后再来看看。
+            </div>
+
+            <div id="wechatTip" class="alert alert-info hidden" style="margin-top: 14px">
+              微信内预览若显示空白，请下载后用 WPS 打开，或点右上角「···」选择「在浏览器打开」。
+            </div>
+          </div>
+
+          <details class="card fold" id="pwdCard">
+            <summary>
+              <span>修改密码</span>
+              <span class="hint">修改后其它设备会自动退出</span>
+            </summary>
+            <form id="pwdForm" class="stack" novalidate>
+              <div class="field">
+                <label for="currentPassword">当前密码</label>
+                <input class="input" id="currentPassword" type="password" autocomplete="current-password" required />
+              </div>
+              <div class="field">
+                <label for="newPassword">新密码</label>
+                <input class="input" id="newPassword" type="password" autocomplete="new-password" placeholder="6-32 位，不能与学号相同" required />
+              </div>
+              <div class="field">
+                <label for="confirmPassword">确认新密码</label>
+                <input class="input" id="confirmPassword" type="password" autocomplete="new-password" required />
+              </div>
+              <div id="pwdStatus" class="hidden"></div>
+              <button class="btn btn-block" type="submit" id="pwdBtn">保存新密码</button>
+            </form>
+          </details>
+        </section>
+      </main>
+
+      <footer class="footer">报告仅限本人查阅，请勿转发。</footer>
+    </div>
+
+    <script src="/assets/app.js"></script>
+  </body>
+</html>
